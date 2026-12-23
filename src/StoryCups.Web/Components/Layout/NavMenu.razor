@@ -10,14 +10,9 @@
             <Logo Variant="LogoVariant.SecondaryWhite" Height="40" />
         </a>
 
-        @* Секциите на началната страница; без вход (ADR-013). На телефон са на отделен ред. *@
+        @* Къде може да отиде посетителят: екранът за ролята му и секциите на началната страница (без вход, ADR-013).
+           На телефон са на отделен ред под логото. Влязъл клиент има истинската си карта вместо обяснението за нея. *@
         <div class="sc-nav-sections">
-            <a class="nav-link px-2" href="#menu">Меню</a>
-            <a class="nav-link px-2" href="#loyalty">Карта за лоялност</a>
-            <a class="nav-link px-2" href="#visit">Посетете ни</a>
-        </div>
-
-        <div class="sc-nav-account">
             <AuthorizeView>
                 <Authorized>
                     @if (context.User.IsInRole(AppRoles.Customer))
@@ -29,9 +24,22 @@
                     {
                         <NavLink class="nav-link px-2" href="barista">Сканиране</NavLink>
                     }
+                </Authorized>
+            </AuthorizeView>
+            <a class="nav-link px-2" href="#menu">Меню</a>
+            <AuthorizeView>
+                <NotAuthorized>
+                    <a class="nav-link px-2" href="#loyalty">Карта за лоялност</a>
+                </NotAuthorized>
+            </AuthorizeView>
+            <a class="nav-link px-2" href="#visit">Посетете ни</a>
+        </div>
 
-                    <NavLink class="nav-link px-2" href="profile">@(context.User.FindFirst(AppUserClaimsPrincipalFactory.DisplayNameClaim)?.Value ?? context.User.Identity?.Name)</NavLink>
-                    <form action="Account/Logout" method="post" class="d-inline">
+        <div class="sc-nav-account">
+            <AuthorizeView>
+                <Authorized>
+                    <NavLink class="nav-link px-2 sc-nav-name" href="profile">@(context.User.FindFirst(AppUserClaimsPrincipalFactory.DisplayNameClaim)?.Value ?? context.User.Identity?.Name)</NavLink>
+                    <form action="Account/Logout" method="post">
                         <AntiforgeryToken />
                         <input type="hidden" name="ReturnUrl" value="@currentUrl" />
                         <button type="submit" class="btn btn-link nav-link px-2">Изход</button>

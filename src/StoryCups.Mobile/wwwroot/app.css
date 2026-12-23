@@ -1,11 +1,16 @@
 /* Стилове само за приложението; общите са в StoryCups.Shared/wwwroot/app.css. */
 
+/* Колко от долния край заема лентата с разделите: над нея спира съдържанието и лентата с главния бутон (.sc-action-bar). */
+:root {
+    --sc-bottom-inset: calc(4rem + env(safe-area-inset-bottom));
+}
+
 /*
  * Под системната лента на телефона е черната горна лента, не фонът на страницата:
  * отстъпът за изрязването на екрана е в лентата, а не в body (долният е в лентата с разделите).
  */
 .sc-app-header {
-    padding-top: calc(0.875rem + env(safe-area-inset-top));
+    padding-block: calc(0.875rem + env(safe-area-inset-top)) 0.875rem;
 }
 
 /*
