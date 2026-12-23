@@ -1,8 +1,8 @@
 <Project>
 
   <PropertyGroup>
-    <AspNetCoreVersion>10.0.14</AspNetCoreVersion>
-    <EfCoreVersion>10.0.14</EfCoreVersion>
+    <AspNetCoreVersion>10.0.16</AspNetCoreVersion>
+    <EfCoreVersion>10.0.16</EfCoreVersion>
     <MauiPackageVersion>10.0.120</MauiPackageVersion>
   </PropertyGroup>
 
@@ -21,6 +21,7 @@
 
   <ItemGroup Label="Infrastructure">
     <PackageVersion Include="MailKit" Version="4.18.2" />
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageVersion Include="QRCoder" Version="1.8.1" />
   </ItemGroup>
 
