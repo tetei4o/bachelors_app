@@ -123,9 +123,9 @@ public sealed class AuthSession(
                 using var _ = await http.PostAsJsonAsync(
                     settings.Resolve(ApiRoutes.Auth.Logout), new RefreshRequest { RefreshToken = refreshToken }, cancellationToken);
             }
-            catch (HttpRequestException ex)
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
             {
-                // Без връзка токенът изтича сам; локално излизаме въпреки това.
+                // Няма връзка или е изтекло времето за отговор: токенът изтича сам, а локално излизаме въпреки това.
                 logger.LogWarning(ex, "Изходът не стигна до сървъра.");
             }
         }

@@ -55,6 +55,12 @@ public sealed class ApiCaller(HttpClient http, IApiConnection connection)
                     return ClientResult<T>.Failure(TooManyRequests, "Твърде много заявки. Изчакайте малко и опитайте отново.");
             }
 
+            // Сървърът или reverse proxy пред него не е довършил заявката: не е отказ, изходът е неизвестен.
+            if ((int)response.StatusCode >= 500)
+            {
+                return NetworkError<T>();
+            }
+
             if (!response.IsSuccessStatusCode)
             {
                 return await ReadProblemAsync<T>(response, cancellationToken);
@@ -62,7 +68,7 @@ public sealed class ApiCaller(HttpClient http, IApiConnection connection)
 
             var value = await response.Content.ReadFromJsonAsync<T>(cancellationToken);
             return value is null
-                ? ClientResult<T>.Failure(ClientErrorCodes.Unexpected, "Празен отговор от сървъра.")
+                ? Unreadable<T>(idempotencyKey)
                 : ClientResult<T>.Success(value);
         }
         catch (HttpRequestException)
@@ -80,7 +86,7 @@ public sealed class ApiCaller(HttpClient http, IApiConnection connection)
         }
         catch (JsonException)
         {
-            return ClientResult<T>.Failure(ClientErrorCodes.Unexpected, "Сървърът върна отговор, който приложението не разбира.");
+            return Unreadable<T>(idempotencyKey);
         }
     }
 
@@ -90,6 +96,14 @@ public sealed class ApiCaller(HttpClient http, IApiConnection connection)
     /// </summary>
     private static ClientResult<T> NetworkError<T>() =>
         ClientResult<T>.Failure(ClientErrorCodes.Network, "Няма връзка със сървъра.");
+
+    /// <summary>
+    /// Успешен отговор, който не може да се прочете. За действие с идемпотентен ключ това е неизвестен изход:
+    /// сървърът може да го е записал, затова екранът трябва да повтори със същия ключ, а не да започне ново.
+    /// </summary>
+    private static ClientResult<T> Unreadable<T>(Guid? idempotencyKey) => idempotencyKey is null
+        ? ClientResult<T>.Failure(ClientErrorCodes.Unexpected, "Сървърът върна отговор, който приложението не разбира.")
+        : NetworkError<T>();
 
     private static bool IsProblem(HttpResponseMessage response) =>
         response.Content.Headers.ContentType?.MediaType == "application/problem+json";

@@ -307,8 +307,12 @@
         loadingOlder = true;
         try
         {
-            var result = await CardService.GetHistoryAsync(nextBefore, stop.Token);
-            if (result.IsSuccess)
+            var cursor = nextBefore;
+            var result = await CardService.GetHistoryAsync(cursor, stop.Token);
+
+            // Докато страницата е пътувала, проверката на баланса може да е заредила историята отначало.
+            // Тогава страницата не продължава показания списък и между двете би липсвал ред.
+            if (result.IsSuccess && nextBefore == cursor)
             {
                 history.AddRange(result.Value!.Items);
                 nextBefore = result.Value.NextBefore;

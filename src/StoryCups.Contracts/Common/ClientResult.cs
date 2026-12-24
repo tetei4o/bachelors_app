@@ -8,7 +8,10 @@ public sealed record ClientResult<T>(T? Value, string? ErrorCode, string? ErrorM
 {
     public bool IsSuccess => ErrorCode is null;
 
-    /// <summary>Заявката не е стигнала до сървъра или отговорът не е получен.</summary>
+    /// <summary>
+    /// Няма отговор, на който може да се разчита: заявката не е стигнала до сървъра, отговорът се е изгубил
+    /// или сървърът не е довършил работата си. За действие това значи неизвестен изход (ADR-007).
+    /// </summary>
     public bool IsNetworkError => ErrorCode == ClientErrorCodes.Network;
 
     public static ClientResult<T> Success(T value) => new(value, null, null);

@@ -20,13 +20,15 @@ public abstract class BaristaScreenContext : BunitContext
     {
         Service = new FakeBaristaService(Time);
         Services.AddSingleton<IBaristaService>(Service);
-        Services.AddSingleton<IQrScanner>(new FakeScanner());
+        Services.AddSingleton<IQrScanner>(Scanner);
         Services.AddSingleton<TimeProvider>(Time);
     }
 
     protected FakeTimeProvider Time { get; } = new();
 
     protected FakeBaristaService Service { get; }
+
+    protected FakeScanner Scanner { get; } = new();
 
     protected IRenderedComponent<Barista> ScanAndPickOneDrink()
     {
@@ -52,18 +54,30 @@ public abstract class BaristaScreenContext : BunitContext
             Guid.NewGuid(), LoyaltyActionTypes.Purchase, now, stampsAdded, rewardsEarned, 0, after, now.AddMinutes(5), null));
     }
 
-    private sealed class FakeScanner : IQrScanner
+    protected sealed class FakeScanner : IQrScanner
     {
         public bool HasCamera => true;
 
-        public Task<QrScanResult> ScanAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(new QrScanResult(QrScanStatus.Scanned, "код от картата на клиента"));
+        public int Opened { get; private set; }
+
+        /// <summary>Незавършена задача държи камерата отворена, докато тестът не я завърши.</summary>
+        public Task Delay { get; set; } = Task.CompletedTask;
+
+        public async Task<QrScanResult> ScanAsync(CancellationToken cancellationToken = default)
+        {
+            Opened++;
+            await Delay;
+            return new QrScanResult(QrScanStatus.Scanned, "код от картата на клиента");
+        }
     }
 
     /// <summary>Записва какво изпраща екранът и връща предварително зададени отговори.</summary>
     protected sealed class FakeBaristaService(TimeProvider time) : IBaristaService
     {
         public LoyaltyStatusDto Balance { get; set; } = new(3, 0, 8);
+
+        /// <summary>Незавършена задача задържа отговора на действието, докато тестът не я завърши.</summary>
+        public Task Delay { get; set; } = Task.CompletedTask;
 
         public int Scans { get; private set; }
 
@@ -85,11 +99,12 @@ public abstract class BaristaScreenContext : BunitContext
                 new ScanSessionDto(Guid.NewGuid(), time.GetUtcNow().AddMinutes(2), 120, "ИП", Balance)));
         }
 
-        public Task<ClientResult<LoyaltyActionResultDto>> SubmitActionAsync(
+        public async Task<ClientResult<LoyaltyActionResultDto>> SubmitActionAsync(
             Guid scanSessionId, LoyaltyActionRequest request, Guid idempotencyKey, CancellationToken cancellationToken = default)
         {
             Actions.Add((scanSessionId, idempotencyKey));
-            return Task.FromResult(ActionResults.Dequeue());
+            await Delay;
+            return ActionResults.Dequeue();
         }
 
         public Task<ClientResult<LoyaltyActionResultDto>> ReverseAsync(

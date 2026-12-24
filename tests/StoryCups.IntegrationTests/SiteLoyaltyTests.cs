@@ -1,7 +1,9 @@
 using System.Net;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using StoryCups.Contracts.Common;
 using StoryCups.Contracts.Loyalty;
 using StoryCups.Domain.Identity;
@@ -84,7 +86,8 @@ public sealed class SiteLoyaltyTests(StoryCupsAppFactory app)
         var anonymous = await new ServerBaristaService(
             new FixedAuthenticationState(new ClaimsPrincipal(new ClaimsIdentity())),
             app.Services.GetRequiredService<IServiceScopeFactory>(),
-            app.Services.GetRequiredService<SiteRateLimiter>()).GetProductsAsync();
+            app.Services.GetRequiredService<SiteRateLimiter>(),
+            NullLogger<ServerBaristaService>.Instance).GetProductsAsync();
 
         Assert.Equal(ClientErrorCodes.Forbidden, scan.ErrorCode);
         Assert.Equal(ClientErrorCodes.Forbidden, action.ErrorCode);
@@ -110,15 +113,43 @@ public sealed class SiteLoyaltyTests(StoryCupsAppFactory app)
         Assert.False(invalid.IsNetworkError);
     }
 
-    private ServerCustomerCardService CardService(TestUser user, string role) => new(
-        new FixedAuthenticationState(Principal(user, role)),
-        app.Services.GetRequiredService<IServiceScopeFactory>(),
-        app.Services.GetRequiredService<SiteRateLimiter>());
+    /// <summary>
+    /// Базата спира за малко. Услугата връща грешка в мрежата, вместо да хвърли изключение: изключението би спряло
+    /// опресняването на екрана, а баристата не би могъл да повтори действието със същия ключ.
+    /// </summary>
+    [Fact]
+    public async Task SiteServices_DatabaseUnreachable_ReportNetworkErrorInsteadOfThrowing()
+    {
+        var customer = await app.NewCustomerAsync(client);
+        var barista = await app.NewStaffAsync(client);
+        using var withoutDatabase = app.WithWebHostBuilder(builder => builder
+            .UseSetting("ConnectionStrings:Default", "Host=127.0.0.1;Port=1;Database=storycups;Username=storycups;Timeout=2")
+            .UseSetting("Database:MigrateOnStartup", "false"));
+        var card = CardService(customer, AppRoles.Customer, withoutDatabase.Services);
+        var counter = BaristaService(barista, AppRoles.Barista, withoutDatabase.Services);
 
-    private ServerBaristaService BaristaService(TestUser user, string role) => new(
+        var status = await card.GetStatusAsync();
+        var history = await card.GetHistoryAsync();
+        var token = await card.IssueQrTokenAsync();
+        var action = await counter.SubmitActionAsync(Guid.NewGuid(), ApiClient.Purchase((Cappuccino, 1)), Guid.NewGuid());
+
+        Assert.True(status.IsNetworkError);
+        Assert.True(history.IsNetworkError);
+        Assert.True(token.IsNetworkError);
+        Assert.True(action.IsNetworkError);
+    }
+
+    private ServerCustomerCardService CardService(TestUser user, string role, IServiceProvider? services = null) => new(
         new FixedAuthenticationState(Principal(user, role)),
-        app.Services.GetRequiredService<IServiceScopeFactory>(),
-        app.Services.GetRequiredService<SiteRateLimiter>());
+        (services ?? app.Services).GetRequiredService<IServiceScopeFactory>(),
+        app.Services.GetRequiredService<SiteRateLimiter>(),
+        NullLogger<ServerCustomerCardService>.Instance);
+
+    private ServerBaristaService BaristaService(TestUser user, string role, IServiceProvider? services = null) => new(
+        new FixedAuthenticationState(Principal(user, role)),
+        (services ?? app.Services).GetRequiredService<IServiceScopeFactory>(),
+        app.Services.GetRequiredService<SiteRateLimiter>(),
+        NullLogger<ServerBaristaService>.Instance);
 
     /// <summary>Потребителят, както го дава бисквитката на сайта: Id и роля в стандартните claims.</summary>
     private static ClaimsPrincipal Principal(TestUser user, string role) => new(new ClaimsIdentity(

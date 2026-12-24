@@ -38,20 +38,21 @@ public partial class ScannerPage : ContentPage
     private void OnDetectionFinished(object? sender, OnDetectionFinishedEventArg e)
     {
         var first = e.BarcodeResults.FirstOrDefault();
-        if (first is null || completion.Task.IsCompleted)
+        if (first is null || !completion.TrySetResult(new ScanOutcome(ScanStatus.Scanned, first.RawValue, stopwatch.Elapsed)))
         {
             return;
         }
 
-        stopwatch.Stop();
         Camera.PauseScanning = true;
-        completion.TrySetResult(new ScanOutcome(ScanStatus.Scanned, first.RawValue, stopwatch.Elapsed));
         MainThread.BeginInvokeOnMainThread(async () => await Navigation.PopModalAsync());
     }
 
     private async void OnCancelClicked(object? sender, EventArgs e)
     {
-        completion.TrySetResult(new ScanOutcome(ScanStatus.Cancelled));
-        await Navigation.PopModalAsync();
+        // Страницата я затваря само този, който е дал резултата: разпознат код и „Отказ“ може да дойдат заедно.
+        if (completion.TrySetResult(new ScanOutcome(ScanStatus.Cancelled)))
+        {
+            await Navigation.PopModalAsync();
+        }
     }
 }
