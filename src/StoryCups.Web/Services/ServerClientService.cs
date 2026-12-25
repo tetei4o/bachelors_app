@@ -12,7 +12,8 @@ namespace StoryCups.Web.Services;
 internal abstract class ServerClientService(
     AuthenticationStateProvider authenticationStateProvider,
     IServiceScopeFactory scopeFactory,
-    SiteRateLimiter rateLimiter)
+    SiteRateLimiter rateLimiter,
+    ILogger logger)
 {
     protected const string TooManyRequests = "too_many_requests";
 
@@ -42,7 +43,17 @@ internal abstract class ServerClientService(
 
         // Отделен scope за всяко извикване: интерактивната връзка живее дълго, а DbContext не бива.
         await using var scope = scopeFactory.CreateAsyncScope();
-        return await action(scope.ServiceProvider, userId, user);
+        try
+        {
+            return await action(scope.ServiceProvider, userId, user);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Същото, което приложението вижда при отговор 5xx: екранът казва, че няма връзка, и опитва отново.
+            // Необработено изключение би спряло опресняването на екрана, докато страницата не се отвори наново.
+            logger.LogError(ex, "Действие от сайта завърши с грешка.");
+            return ClientResult<T>.Failure(ClientErrorCodes.Network, "Няма връзка със сървъра.");
+        }
     }
 
     protected static ClientResult<T> From<T>(Result<T> result) => result.IsSuccess

@@ -15,8 +15,9 @@ namespace StoryCups.Web.Services;
 internal sealed class ServerCustomerCardService(
     AuthenticationStateProvider authenticationStateProvider,
     IServiceScopeFactory scopeFactory,
-    SiteRateLimiter rateLimiter)
-    : ServerClientService(authenticationStateProvider, scopeFactory, rateLimiter), ICustomerCardService
+    SiteRateLimiter rateLimiter,
+    ILogger<ServerCustomerCardService> logger)
+    : ServerClientService(authenticationStateProvider, scopeFactory, rateLimiter, logger), ICustomerCardService
 {
     private const int HistoryPageSize = 20;
 
@@ -44,8 +45,9 @@ internal sealed class ServerCustomerCardService(
 internal sealed class ServerBaristaService(
     AuthenticationStateProvider authenticationStateProvider,
     IServiceScopeFactory scopeFactory,
-    SiteRateLimiter rateLimiter)
-    : ServerClientService(authenticationStateProvider, scopeFactory, rateLimiter), IBaristaService
+    SiteRateLimiter rateLimiter,
+    ILogger<ServerBaristaService> logger)
+    : ServerClientService(authenticationStateProvider, scopeFactory, rateLimiter, logger), IBaristaService
 {
     private static readonly string[] Roles = [AppRoles.Barista, AppRoles.Admin];
 

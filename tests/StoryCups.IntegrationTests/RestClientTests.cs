@@ -1,3 +1,5 @@
+using System.Net;
+using System.Text;
 using StoryCups.Contracts.Common;
 using StoryCups.Contracts.Loyalty;
 using StoryCups.Infrastructure.Seeding;
@@ -83,6 +85,26 @@ public sealed class RestClientTests(StoryCupsAppFactory app)
         Assert.True(scan.IsNetworkError);
         Assert.Equal(ClientErrorCodes.Network, action.ErrorCode);
         Assert.Equal("Няма връзка със сървъра.", action.ErrorMessage);
+    }
+
+    /// <summary>
+    /// Отговор, от който не личи дали действието е записано: грешка от reverse proxy, прекъснат JSON, страница за
+    /// вход на обществена мрежа. Екранът трябва да повтори със същия ключ, затова резултатът е грешка в мрежата.
+    /// </summary>
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError, "application/problem+json", """{"title":"An error occurred.","status":500}""")]
+    [InlineData(HttpStatusCode.GatewayTimeout, "text/html", "<html>504 Gateway Time-out</html>")]
+    [InlineData(HttpStatusCode.OK, "application/json", """{"actionId":""")]
+    [InlineData(HttpStatusCode.OK, "application/json", "null")]
+    [InlineData(HttpStatusCode.OK, "text/html", "<html>Вход в мрежата</html>")]
+    public async Task Client_ActionWithoutReadableResult_ReportsUnknownOutcome(HttpStatusCode status, string mediaType, string body)
+    {
+        var barista = await app.NewStaffAsync(http);
+        var counter = ClientFor(barista, new HttpClient(new FixedResponseHandler(status, mediaType, body)));
+
+        var action = await counter.SubmitActionAsync(Guid.NewGuid(), ApiClient.Purchase((Cappuccino, 1)), Guid.NewGuid());
+
+        Assert.True(action.IsNetworkError, action.ErrorCode);
     }
 
     [Fact]
@@ -178,6 +200,12 @@ public sealed class RestClientTests(StoryCupsAppFactory app)
 
             return response;
         }
+    }
+
+    private sealed class FixedResponseHandler(HttpStatusCode status, string mediaType, string body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, mediaType) });
     }
 
     private sealed class FailingHandler(Exception exception) : HttpMessageHandler

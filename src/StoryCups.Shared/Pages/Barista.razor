@@ -104,7 +104,7 @@
         @if (Scanner.HasCamera)
         {
             <p>Помолете клиента да покаже QR кода от своята карта.</p>
-            <button type="button" class="btn btn-primary sc-scan" @onclick="ScanWithCameraAsync" disabled="@(busy || pending is not null)">
+            <button type="button" class="btn btn-primary sc-scan" @onclick="ScanWithCameraAsync" disabled="@IsBlocked">
                 <Icon Name="IconName.Scan" Size="96" />
                 @(busy ? "Проверка..." : "Сканирай код")
             </button>
@@ -120,7 +120,7 @@
                 <textarea id="manual-token" class="form-control sc-token-input" rows="3" autocomplete="off" spellcheck="false"
                           @bind="manualToken" @bind:event="oninput"></textarea>
                 <div class="sc-actions mt-3">
-                    <button type="submit" class="btn btn-primary" disabled="@(busy || pending is not null || string.IsNullOrWhiteSpace(manualToken))">
+                    <button type="submit" class="btn btn-primary" disabled="@(IsBlocked || string.IsNullOrWhiteSpace(manualToken))">
                         @(busy ? "Проверка..." : "Провери кода")
                     </button>
                 </div>
@@ -151,7 +151,7 @@
                         }
                     </select>
                     <button type="button" class="btn btn-outline-secondary w-100 mt-3" @onclick="RedeemAsync"
-                            disabled="@(busy || rewardProductId == Guid.Empty || pending is not null)">
+                            disabled="@(IsBlocked || rewardProductId == Guid.Empty)">
                         Използвай награда
                     </button>
                 </section>
@@ -185,12 +185,12 @@
         <div class="sc-action-bar">
             @if (resultText is not null && SelectedUnits == 0)
             {
-                <button type="button" class="btn btn-primary btn-lg w-100" @onclick="Finish" disabled="@(busy || pending is not null)">Готово, следващ клиент</button>
+                <button type="button" class="btn btn-primary btn-lg w-100" @onclick="Finish" disabled="@IsBlocked">Готово, следващ клиент</button>
             }
             else
             {
                 <button type="button" class="btn btn-primary btn-lg w-100" @onclick="AddStampsAsync"
-                        disabled="@(busy || SelectedUnits == 0 || pending is not null)">
+                        disabled="@(IsBlocked || SelectedUnits == 0)">
                     @(SelectedUnits == 0 ? "Начисли печати" : $"Начисли печати за {SelectedUnits} бр.")
                 </button>
             }
@@ -198,7 +198,7 @@
 
         @if (resultText is null || SelectedUnits > 0)
         {
-            <button type="button" class="btn btn-link px-0" @onclick="Finish" disabled="@(busy || pending is not null)">Готово, следващ клиент</button>
+            <button type="button" class="btn btn-link px-0" @onclick="Finish" disabled="@IsBlocked">Готово, следващ клиент</button>
         }
     }
 </div>
@@ -242,6 +242,13 @@
     /// (ADR-007, ADR-008). Докато то чака, екранът не приема друго действие, ново сканиране или „Готово“.
     /// </summary>
     private PendingAction? pending;
+
+    /// <summary>
+    /// Екранът не приема ново действие: тече заявка или има действие без отговор. Проверява се и в самите
+    /// обработчици, не само в <c>disabled</c>. В сайта бутонът се изключва едва когато отговорът на първото
+    /// докосване стигне до браузъра, а дотогава второто вече е изпратено (ADR-007).
+    /// </summary>
+    private bool IsBlocked => busy || pending is not null;
 
     private int SelectedUnits => quantities.Values.Sum();
 
@@ -304,13 +311,23 @@
 
     private async Task ScanWithCameraAsync()
     {
-        if (pending is not null)
+        if (IsBlocked)
         {
             return;
         }
 
         ClearMessages();
-        var scan = await Scanner.ScanAsync(stop.Token);
+        QrScanResult scan;
+        busy = true;
+        try
+        {
+            scan = await Scanner.ScanAsync(stop.Token);
+        }
+        finally
+        {
+            busy = false;
+        }
+
         switch (scan.Status)
         {
             case QrScanStatus.Scanned when !string.IsNullOrWhiteSpace(scan.Value):
@@ -324,7 +341,7 @@
 
     private Task SubmitManualTokenAsync()
     {
-        if (pending is not null)
+        if (IsBlocked)
         {
             return Task.CompletedTask;
         }
@@ -383,6 +400,12 @@
 
     private Task AddStampsAsync()
     {
+        // Изборът се изчиства след записано действие: закъсняло второ докосване няма какво да начисли.
+        if (SelectedUnits == 0)
+        {
+            return Task.CompletedTask;
+        }
+
         var request = new LoyaltyActionRequest
         {
             Type = LoyaltyActionTypes.Purchase,
@@ -391,12 +414,13 @@
         return SubmitAsync(request);
     }
 
-    private Task RedeemAsync() =>
-        SubmitAsync(new LoyaltyActionRequest { Type = LoyaltyActionTypes.RedeemReward, ProductId = rewardProductId });
+    private Task RedeemAsync() => rewardProductId == Guid.Empty
+        ? Task.CompletedTask
+        : SubmitAsync(new LoyaltyActionRequest { Type = LoyaltyActionTypes.RedeemReward, ProductId = rewardProductId });
 
     private Task SubmitAsync(LoyaltyActionRequest request)
     {
-        if (session is null)
+        if (session is null || IsBlocked)
         {
             return Task.CompletedTask;
         }
@@ -410,7 +434,7 @@
 
     private Task UndoAsync()
     {
-        if (lastAction is null)
+        if (lastAction is null || IsBlocked)
         {
             return Task.CompletedTask;
         }
@@ -422,7 +446,7 @@
             () => BaristaService.ReverseAsync(actionId, reason, idempotencyKey, stop.Token), IsReversal: true));
     }
 
-    private Task RetryAsync() => pending is null ? Task.CompletedTask : SendAsync(pending);
+    private Task RetryAsync() => pending is null || busy ? Task.CompletedTask : SendAsync(pending);
 
     private async Task SendAsync(PendingAction action)
     {
@@ -479,7 +503,7 @@
     /// </summary>
     private void AbandonPending()
     {
-        if (pending is null)
+        if (pending is null || busy)
         {
             return;
         }
@@ -515,6 +539,11 @@
 
     private void Finish()
     {
+        if (IsBlocked)
+        {
+            return;
+        }
+
         // „Готово“ застава на мястото на „Начисли печати“. Второто докосване на бързо двойно докосване
         // не бива да скрие резултата, преди баристата да го е видял.
         if (lastAction is not null && Time.GetElapsedTime(lastActionAt) < ResultGuard)
