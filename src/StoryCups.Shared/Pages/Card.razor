@@ -10,95 +10,118 @@
 
 <PageTitle>Моята карта</PageTitle>
 
-<div class="sc-narrow sc-card-page">
+<div class="sc-card-page">
     <h1 class="h3 mb-3">Моята карта</h1>
 
-    @if (status is { Rewards: > 0 })
-    {
-        <div class="alert alert-success" role="status">
-            <strong>Имате @LoyaltyTexts.Rewards(status.Rewards).</strong>
-            Кажете на баристата, когато сканира кода ви.
-        </div>
-    }
-
-    <section class="sc-qr-panel" aria-labelledby="qr-title">
-        <h2 id="qr-title" class="h5 mb-0">Покажете кода на баристата</h2>
-        @if (token is not null)
-        {
-            <QrCode Value="@token.Token" AriaLabel="Личен QR код за сканиране от баристата" />
-            <p class="sc-qr-timer">
-                Кодът важи още <strong>@SecondsLeft() s</strong> и се сменя сам.
-            </p>
-            @if (refreshFailed)
+    <div class="sc-card-grid">
+        @* Кодът и всичко за него е в една бяла карта; височината е запазена, за да не подскача екранът при зареждане. *@
+        <section class="sc-qr-panel" aria-labelledby="qr-title">
+            @if (token is not null)
             {
-                <p class="small text-danger mb-0" role="status">Няма връзка. Новият код ще се зареди, щом връзката се върне.</p>
+                <QrCode Value="@token.Token" AriaLabel="Личен QR код за сканиране от баристата" />
+            }
+            else
+            {
+                <div class="sc-qr sc-qr-empty">
+                    @if (tokenError is not null)
+                    {
+                        <p class="mb-0" role="alert">@tokenError</p>
+                        <button type="button" class="btn btn-primary" @onclick="RetryTokenAsync" disabled="@refreshing">Опитай отново</button>
+                    }
+                    else
+                    {
+                        <p class="text-body-secondary mb-0">Зареждане на кода...</p>
+                    }
+                </div>
             }
 
-            @if (UiOptions.ShowQrTokenText)
+            <h2 id="qr-title" class="h5 mb-0">@(tokenError is null ? "Покажете кода на баристата" : "Кодът не може да се покаже")</h2>
+            @if (token is not null)
             {
-                <details class="sc-dev-token">
-                    <summary>Кодът като текст (само в режим за разработка)</summary>
-                    <code class="sc-token-text">@token.Token</code>
-                </details>
-            }
-        }
-        else if (tokenError is not null)
-        {
-            <div class="alert alert-warning w-100" role="alert">@tokenError</div>
-            <button type="button" class="btn btn-primary" @onclick="RetryTokenAsync" disabled="@refreshing">Опитай отново</button>
-        }
-        else
-        {
-            <p class="text-body-secondary mb-0">Зареждане на кода...</p>
-        }
-    </section>
-
-    @if (status is not null)
-    {
-        <StampCard Required="status.StampThreshold" Stamped="status.Stamps" Caption="@LoyaltyTexts.CardCaption(status)" />
-    }
-    else if (statusError is not null)
-    {
-        <div class="alert alert-warning" role="alert">@statusError</div>
-    }
-
-    <section class="mt-4" aria-labelledby="history-title">
-        <h2 id="history-title" class="h5">История</h2>
-        @if (history is null)
-        {
-            <p class="text-body-secondary">@(historyError ?? "Зареждане...")</p>
-        }
-        else if (history.Count == 0)
-        {
-            <p class="text-body-secondary">Още нямате печати. Първият идва с първата напитка.</p>
-        }
-        else
-        {
-            <ol class="sc-history">
-                @foreach (var item in history)
+                @* Живият индикатор от ADR-005: лентата намалява всяка секунда, на снимка на екрана стои. *@
+                <div class="sc-qr-life" aria-hidden="true"><span style="width: @(SecondsLeft() * 100 / Math.Max(token.LifetimeSeconds, 1))%"></span></div>
+                <p class="sc-qr-timer">
+                    Важи още <strong>@SecondsLeft() сек.</strong> и се сменя сам.
+                </p>
+                @if (refreshFailed)
                 {
-                    <li class="@(item.IsReversed ? "is-reversed" : null)">
-                        <span class="sc-history-what">
-                            @LoyaltyTexts.Describe(item.Type, item.StampsAdded, item.RewardsEarned, item.RewardsRedeemed)
-                        </span>
-                        <span class="sc-history-when">@CafeTime.Format(item.CreatedAt)</span>
-                        @if (item.Products is not null || item.IsReversed)
-                        {
-                            <span class="sc-history-note">
-                                @item.Products@(item.IsReversed ? (item.Products is null ? "отменено" : " · отменено") : null)
-                            </span>
-                        }
-                    </li>
+                    <p class="small text-danger mb-0" role="status">Няма връзка. Новият код ще се зареди, щом връзката се върне.</p>
                 }
-            </ol>
-            @if (nextBefore is not null)
-            {
-                <button type="button" class="btn btn-outline-secondary mt-3" @onclick="LoadOlderAsync" disabled="@loadingOlder">
-                    По-стари
-                </button>
+
+                @if (UiOptions.ShowQrTokenText)
+                {
+                    <details class="sc-dev-token">
+                        <summary>Кодът като текст (само в режим за разработка)</summary>
+                        <code class="sc-token-text">@token.Token</code>
+                    </details>
+                }
             }
-        }
-    </section>
+        </section>
+
+        <div>
+            @* Наградата е до печатите, а не над кода: кодът стои на едно и също място и се вижда цял и на малък телефон. *@
+            @if (status is { Rewards: > 0 })
+            {
+                <div class="sc-reward sc-reward-notice" role="status">
+                    <Logo Variant="LogoVariant.SymbolGreen" Height="44" Decorative="true" />
+                    <div>
+                        <strong class="sc-reward-title">Имате @LoyaltyTexts.Rewards(status.Rewards).</strong>
+                        <div>Кажете на баристата, когато сканира кода ви.</div>
+                    </div>
+                </div>
+            }
+
+            @if (status is not null)
+            {
+                <StampCard Required="status.StampThreshold" Stamped="status.Stamps" Caption="@LoyaltyTexts.CardCaption(status)" />
+            }
+            else if (statusError is not null)
+            {
+                <div class="alert alert-warning" role="alert">@statusError</div>
+            }
+
+            @if (statusError is null)
+            {
+                <section class="sc-history-section" aria-labelledby="history-title">
+                    <h2 id="history-title" class="h5">История</h2>
+                    @if (history is null)
+                    {
+                        <p class="text-body-secondary">@(historyError ?? "Зареждане...")</p>
+                    }
+                    else if (history.Count == 0)
+                    {
+                        <p class="text-body-secondary">Още нямате печати. Първият идва с първата напитка.</p>
+                    }
+                    else
+                    {
+                        <ol class="sc-history">
+                            @foreach (var item in history)
+                            {
+                                <li class="@(item.IsReversed ? "is-reversed" : null)">
+                                    <span class="sc-history-what">
+                                        @LoyaltyTexts.Describe(item.Type, item.StampsAdded, item.RewardsEarned, item.RewardsRedeemed)
+                                    </span>
+                                    <span class="sc-history-when">@CafeTime.Format(item.CreatedAt)</span>
+                                    @if (item.Products is not null || item.IsReversed)
+                                    {
+                                        <span class="sc-history-note">
+                                            @item.Products@(item.IsReversed ? (item.Products is null ? "отменено" : " · отменено") : null)
+                                        </span>
+                                    }
+                                </li>
+                            }
+                        </ol>
+                        @if (nextBefore is not null)
+                        {
+                            <button type="button" class="btn btn-outline-secondary mt-3" @onclick="LoadOlderAsync" disabled="@loadingOlder">
+                                По-стари
+                            </button>
+                        }
+                    }
+                </section>
+            }
+        </div>
+    </div>
 </div>
 
 @code {

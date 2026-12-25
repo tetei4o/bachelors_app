@@ -1,9 +1,11 @@
 @inherits LayoutComponentBase
 
-<header class="navbar sc-navbar sc-app-header px-3">
-    <span class="navbar-brand">
-        <Logo Variant="LogoVariant.SecondaryWhite" Height="40" />
-    </span>
+<header class="navbar sc-navbar sc-app-header">
+    <div class="container">
+        <span class="navbar-brand">
+            <Logo Variant="LogoVariant.SecondaryWhite" Height="40" />
+        </span>
+    </div>
 </header>
 
 <main class="container content">
@@ -13,12 +15,12 @@
 <AuthorizeView>
     <nav class="sc-tabbar" aria-label="Основна навигация">
         <AuthorizeView Roles="Customer" Context="customer">
-            <NavLink class="sc-tab" href="card">Карта</NavLink>
+            <NavLink class="sc-tab" href="card"><Icon Name="IconName.QrCode" />Карта</NavLink>
         </AuthorizeView>
         <AuthorizeView Roles="Barista,Admin" Context="staff">
-            <NavLink class="sc-tab" href="barista">Сканирай</NavLink>
+            <NavLink class="sc-tab" href="barista"><Icon Name="IconName.Scan" />Сканиране</NavLink>
         </AuthorizeView>
-        <NavLink class="sc-tab" href="profile">Профил</NavLink>
-        <NavLink class="sc-tab" href="settings">Настройки</NavLink>
+        <NavLink class="sc-tab" href="profile"><Icon Name="IconName.Person" />Профил</NavLink>
+        <NavLink class="sc-tab" href="settings"><Icon Name="IconName.Gear" />Настройки</NavLink>
     </nav>
 </AuthorizeView>

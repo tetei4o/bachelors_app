@@ -1,0 +1,17 @@
+@* Балансът с един поглед: по едно кръгче за всяко място в картата, пълно за всеки печат. Малката версия на StampCard
+   за екрана на баристата (ADR-014). Числото винаги е изписано до него, затова е скрито от екранния четец. *@
+
+<span class="sc-dots" aria-hidden="true">
+    @for (var i = 0; i < Required; i++)
+    {
+        <span class="@(i < Stamped ? "sc-dot is-stamped" : "sc-dot")"></span>
+    }
+</span>
+
+@code {
+    [Parameter, EditorRequired]
+    public int Required { get; set; }
+
+    [Parameter]
+    public int Stamped { get; set; }
+}
